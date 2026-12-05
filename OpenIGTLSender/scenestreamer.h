@@ -98,6 +98,7 @@ private:
     bool m_haveCamera = false;
     double m_camera[16];
     std::string m_intrinsicsJson;
+    std::string m_cameraName;
     bool m_posesDirty = false;
     std::set<int> m_requestedMeshes;            // asked by the tablet, not yet copied
     std::map<int, vtkSmartPointer<vtkPolyData>> m_meshesToSend;  // copied on the GUI thread

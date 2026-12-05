@@ -15,6 +15,7 @@
 
 #include "igtlMessageHeader.h"
 #include "igtlOSUtil.h"
+#include "igtlTimeStamp.h"
 #include "igtlPolyDataMessage.h"
 #include "igtlStringMessage.h"
 #include "igtlTransformMessage.h"
@@ -112,7 +113,8 @@ std::string SceneStreamer::GetStatusText()
     if( !m_running ) s << "Scene streaming: off";
     else if( m_connected )
         s << "Scene streaming: connected to " << m_host << ":" << m_port << ", " << m_objects.size() << " objects, "
-          << ( m_meshBytesSent / ( 1024 * 1024 ) ) << " MB of meshes sent";
+          << ( m_meshBytesSent / ( 1024 * 1024 ) ) << " MB of meshes sent, "
+          << ( m_haveCamera ? "camera " + m_cameraName : std::string( "NO camera in the scene" ) );
     else
         s << "Scene streaming: waiting for the tablet at " << m_host << ":" << m_port
           << ( m_lastError.empty() ? "" : " (" + m_lastError + ")" );
@@ -279,6 +281,7 @@ void SceneStreamer::Tick( IbisAPI * api )
         }
         m_objects    = objects;
         m_haveCamera = camera != nullptr;
+        m_cameraName = camera ? camera->GetName().toStdString() : std::string();
         if( camera )
         {
             std::copy( cameraPose, cameraPose + 16, m_camera );
@@ -291,6 +294,17 @@ void SceneStreamer::Tick( IbisAPI * api )
 }
 
 //-------------------------------------------------------------------------------- send thread
+
+namespace
+{
+// OpenIGTLink leaves the header timestamp at 0 unless it is set: the tablet uses it to measure latency.
+void StampNow( igtl::MessageBase * msg )
+{
+    igtl::TimeStamp::Pointer ts = igtl::TimeStamp::New();
+    ts->GetTime();
+    msg->SetTimeStamp( ts );
+}
+}  // namespace
 
 void SceneStreamer::ConnectionLoop()
 {
@@ -443,6 +457,7 @@ bool SceneStreamer::SendString( igtl::ClientSocket::Pointer socket, const char *
     msg->SetDeviceName( device );
     msg->SetEncoding( 106 );  // UTF-8
     msg->SetString( text.c_str() );
+    StampNow( msg );
     msg->Pack();
     return SendAll( socket, msg->GetBufferPointer(), msg->GetBufferSize() );
 }
@@ -456,6 +471,7 @@ bool SceneStreamer::SendTransform( igtl::ClientSocket::Pointer socket, const cha
     for( int r = 0; r < 4; ++r )
         for( int c = 0; c < 4; ++c ) matrix[r][c] = (float)m[r * 4 + c];
     msg->SetMatrix( matrix );
+    StampNow( msg );
     msg->Pack();
     return SendAll( socket, msg->GetBufferPointer(), msg->GetBufferSize() );
 }
@@ -491,6 +507,7 @@ bool SceneStreamer::SendMesh( igtl::ClientSocket::Pointer socket, int id, vtkPol
     msg->SetDeviceName( device );
     msg->SetPoints( points );
     msg->SetPolygons( polygons );
+    StampNow( msg );
     msg->Pack();
     bool ok = SendAll( socket, msg->GetBufferPointer(), msg->GetBufferSize() );
     if( ok )
