@@ -63,6 +63,21 @@ Everything goes over UDP to the client address, on the video port. Each encoded 
 - **Stream 1, navigation panels**: JPEG of 2 × 320 × 320, the axial and sagittal views of the PedicleScrewNavigation plugin side by side, sent every 100 ms while that plugin is navigating and the pointer tip is within 5 mm of the target (they switch off past 15 mm). The target is the reference volume, or the object named in the *Proximity object* field of the plugin panel.
 - The status channel (TCP) is unchanged.
 
+### Scene streaming (branch `scene-streaming`, "Stream scene" checkbox, on by default)
+
+With *Stream scene* checked, the plugin no longer renders and sends stream 0. The tablet renders the 3D scene itself and Ibis sends it the scene over **OpenIGTLink v1, TCP 18944** (`SCENE_PORT` in `scenestreamer.h`). Ibis connects to the tablet IP of the plugin panel and retries every second. The panels (stream 1) and the status channel are unchanged. Works only with the Unity tablet app (`Bigadin/Yanis---Tablet-code-ARSpine`, branch `scene-streaming`, `IbisSceneStream.cs`).
+
+| Direction | Type | Device | Content | When |
+|---|---|---|---|---|
+| Ibis → tablet | STRING | `SceneObjects` | JSON `{"version":1,"objects":[{"id","name","mesh","color":[r,g,b],"opacity","visible"}]}`. Every `PolyDataObject` of the scene; `mesh` = FNV-1a 64 hash of the geometry; `visible` false when hidden or when a tracked parent tool is not seen | on connect and when the list changes |
+| tablet → Ibis | STRING | `GetMeshes` | `{"ids":[...]}`: meshes the tablet does not have in its cache | after a list |
+| Ibis → tablet | POLYDATA | `Mesh<id>` | geometry in object coordinates (mm), triangulated (`vtkTriangleFilter`), no attributes | only on request, one per pass |
+| Ibis → tablet | TRANSFORM | `Obj<id>` | object → world (`GetWorldTransform`), mm | every update, visible objects only |
+| Ibis → tablet | TRANSFORM | `Camera` | camera → world × lens displacement, VTK convention (looks down -Z, +Y up). Camera = the one named `iPad`, otherwise the first camera | every update |
+| Ibis → tablet | STRING | `CameraIntrinsics` | `{"width","height","fx","fy","cx","cy","k1"}` pixels, cy counted from the **top** | every 2 s |
+
+Tool models (the "3D Model" child of each tool) are ordinary `PolyDataObject`s, so the pointer model comes with the scene.
+
 ### Hardcoded values (`OpenIGTLSender/openigtlsenderplugininterface.h`)
 
 | Define | Value | Meaning |
@@ -70,6 +85,7 @@ Everything goes over UDP to the client address, on the video port. Each encoded 
 | `CLIENT_ADDRESS` | `192.168.3.174` | Default tablet IP, editable in the plugin panel |
 | `VIDEO_PORT` | `18946` | UDP port of both image streams |
 | `STATUS_PORT` | `18949` | TCP status port |
+| `SCENE_PORT` (`scenestreamer.h`) | `18944` | TCP port of the tablet for scene streaming |
 | `MARIN_CAMERA_NAME_IN_CONFIG` | `iPad` | Name of the tracked camera in the Ibis hardware configuration |
 | `DEVICE_NAME` | `IBIS` | OpenIGTLink device name |
 | `SEND_WIDTH` × `SEND_HEIGHT` | `1280 × 720` | Size of each half of the AR frame |

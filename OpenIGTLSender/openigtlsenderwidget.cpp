@@ -58,6 +58,16 @@ void OpenIGTLSenderWidget::UpdateUi()
     }
 
     ui->quadView->setChecked( m_pluginInterface->isDisplayingQuadView() );
+
+    ui->streamScene->blockSignals( true );
+    ui->streamScene->setChecked( m_pluginInterface->GetStreamScene() );
+    ui->streamScene->blockSignals( false );
+    ui->sceneStatus->setText( QString::fromStdString( m_pluginInterface->GetSceneStatusText() ) );
+}
+
+void OpenIGTLSenderWidget::on_streamScene_toggled( bool on ){
+    Q_ASSERT( m_pluginInterface );
+    m_pluginInterface->SetStreamScene( on );
 }
 
 void OpenIGTLSenderWidget::on_toggleVideo_clicked(){

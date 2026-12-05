@@ -21,7 +21,14 @@
 #include "igtlioCommand.h"
 
 #include "openigtlsenderwidget.h"
+#include "scenestreamer.h"
 
+// Two ways to feed the tablet, chosen with the "Stream scene" check box:
+//  - scene streaming (default, SceneStreamer): Ibis sends its surfaces once and then only poses over
+//    OpenIGTLink TCP; the tablet renders the 3D view itself (Unity app, branch scene-streaming).
+//  - legacy video overlay: the 3D view is rendered here and sent as JPEG on UDP stream 0.
+// In both cases the axial / sagittal panels are sent as JPEG on UDP stream 1.
+//
 // WARNING: this sender only works with the Unity version of the tablet app (ARSpine_Ipad,
 // https://github.com/Bigadin/ARSpine_Ipad). Frames are no longer sent as OpenIGTLink H.264 video
 // messages but as JPEG images split into raw UDP datagrams with a custom 20 byte header (see
@@ -127,6 +134,11 @@ public:
     QImage getMainView(MAIN_VIEW_TYPE viewType, IbisAPI * api);
 
     bool GetSendingVideo() { return sending_video; }
+
+    /** Scene streaming (tablet renders) instead of the rendered 3D view as video. */
+    void SetStreamScene( bool on );
+    bool GetStreamScene() { return streamScene; }
+    std::string GetSceneStatusText() { return sceneStreamer.GetStatusText(); }
     bool GetConnectedStatus() { return connected_status; }
     bool GetConnectingStatus() { return connecting_status; }
     bool GetSocketCreatedStatus() { return status_socket_created; }
@@ -235,6 +247,9 @@ public:
 
     //TODO: not yet implemented
     bool isOffScreen = true;
+
+    SceneStreamer sceneStreamer;
+    bool streamScene = true;
 
 private:
     bool m_displayingQuadView = false;

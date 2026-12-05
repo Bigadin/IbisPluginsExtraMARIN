@@ -195,12 +195,14 @@ QWidget * OpenIGTLSenderPluginInterface::CreateTab()
     panelTimer.start();
     sending_video = SEND_VIDEO_ON_STARTUP;
     videoServerSocket->SetPortNumber( port_video );
+    if( streamScene ) sceneStreamer.Start( client_address, SCENE_PORT );
     return widget;
 }
 
 bool OpenIGTLSenderPluginInterface::WidgetAboutToClose()
 {
     disconnect( static_cast<QObject*>( this->GetIbisAPI() ), SIGNAL( IbisClockTick() ), this, SLOT( OnUpdate() ) );
+    sceneStreamer.Stop();
     sendTerminated = true;
     this->Threader->TerminateThread(SendThreadId);
     this->Threader->TerminateThread(ConnectThreadId);
@@ -208,9 +210,20 @@ bool OpenIGTLSenderPluginInterface::WidgetAboutToClose()
 }
 
 #include <vtkCamera.h>
+void OpenIGTLSenderPluginInterface::SetStreamScene( bool on )
+{
+    if( on == streamScene ) return;
+    streamScene = on;
+    if( on ) sceneStreamer.Start( client_address, SCENE_PORT );
+    else sceneStreamer.Stop();
+    widget->updateui();
+}
+
 void OpenIGTLSenderPluginInterface::OnUpdate()
 {
     widget->updateui();
+    // Scene streaming: the tablet renders, Ibis only reports the scene and the poses.
+    if( streamScene ) sceneStreamer.Tick( api );
     if( !sending_video ){
         return;
     }
@@ -221,10 +234,17 @@ void OpenIGTLSenderPluginInterface::OnUpdate()
         // The send thread has not consumed the previous frame yet, so capturing another one would
         // only overwrite work that was never used. Grabbing and rescaling the window is the most
         // expensive thing this plugin does, and at 30 ticks per second most of it was wasted.
-        if( video_to_send ){
-            return;
+        // With scene streaming the 3D view is not captured at all: the tablet renders it.
+        if( streamScene ){
+            // Nothing to capture for the overlay; the panels below still go out. init_done gates
+            // the send thread, which the overlay capture used to set.
+            init_done = true;
+            checkTrackingState( api );
         }
-        if( m_displayingQuadView ){
+        else if( video_to_send ){
+            // previous overlay frame not sent yet
+        }
+        else if( m_displayingQuadView ){
             displayQuadView();
         }else{
             windowToImageFilter->Modified();
@@ -717,6 +737,7 @@ bool OpenIGTLSenderPluginInterface::SetClientAddress( QString s )
 
     std::cout << "[OpenIGTLSenderPlugin][SetClientAddress]: Changing client address to: " << s.toStdString() << std::endl;
     client_address = s.toStdString();
+    sceneStreamer.SetHost( client_address );  // used from the next connection attempt
 
     // The client list cannot be pruned, so the socket is rebuilt rather than added to.
     videoServerSocket->CloseSocket();

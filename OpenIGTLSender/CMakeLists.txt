@@ -1,7 +1,8 @@
 find_package( OpenIGTLink REQUIRED )
 find_package( OpenIGTLinkIO REQUIRED )
 
-set( PluginSrc openigtlsenderplugininterface.cpp openigtlsenderwidget.cpp )
+set( PluginSrc openigtlsenderplugininterface.cpp openigtlsenderwidget.cpp scenestreamer.cpp )
+set( PluginHdr scenestreamer.h )
 set( PluginHdrMoc openigtlsenderwidget.h openigtlsenderplugininterface.h )
 set( PluginUi openigtlsenderwidget.ui )
 
